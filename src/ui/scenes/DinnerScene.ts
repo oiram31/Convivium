@@ -5,7 +5,7 @@ import {
   createPrototypeDinner, paleLevel, playTurn, predictTurnAfter, PROTOTYPE_OPTIONS, turnRisk, type TurnReport,
 } from '../../core/dinner';
 import { guestAt, predict, type GazeInfo, type Preview, type Rule } from '../../core/gaze';
-import { H0, HOST_POINTS, HOST_POSITIONS, isLeft, moveHost, SEATS, type Point } from '../../core/table';
+import { H0, HOST_POINTS, HOST_POSITIONS, isLeft, moveHost, SEATS, seatBehind, type Point } from '../../core/table';
 import type { Action, DinnerState, GazeTarget, Topic } from '../../core/types';
 
 // Mise en page (référence 390 × 844, B1, B13).
@@ -39,6 +39,7 @@ export class DinnerScene extends Phaser.Scene {
   private showTopics = false;
   private selected: number | null = null;
   private showAll = false;
+  private showHelp = true;
   private message = '';
   private stats = { start: 0, decisions: 0, risky: 0 };
   private layer!: Phaser.GameObjects.Container;
@@ -63,7 +64,7 @@ export class DinnerScene extends Phaser.Scene {
     this.report = undefined;
     this.stats = { start: Date.now(), decisions: 0, risky: 0 };
     this.resetChoice();
-    this.message = 'Touchez une case autour de la table pour vous déplacer, puis une action.';
+    this.message = '';
   }
 
   private resetChoice(): void {
@@ -130,13 +131,17 @@ export class DinnerScene extends Phaser.Scene {
 
     this.drawTopBar();
     this.drawTable(g);
-    this.drawHeat(g, preview);
+    const heats = live ? this.computeHeats(preview) : preview.heat;
+    const hint = live ? this.hint(heats) : null;
+    this.drawHeat(g, heats, hint?.suggest ?? null);
     this.drawLinks(g);
     this.drawArrows(g, preview, after);
     this.drawGuests(preview);
     this.drawActionBar();
+    if (hint && !this.showTopics) this.text(195, 605, hint.text, 14, '#f0d27a').setWordWrapWidth(370);
     this.drawInfo();
-    if (s.outcome !== 'en_cours') this.drawEnd();
+    if (!live) this.drawEnd();
+    if (this.showHelp) this.drawHelp();
   }
 
   private text(x: number, y: number, str: string, size = 14, color = '#e8dcc0', origin = 0.5) {
@@ -162,6 +167,40 @@ export class DinnerScene extends Phaser.Scene {
     this.text(110, 50, `Debout ${s.deboutTours}`, 13, '#999999', 0);
     this.text(14, 80, `Vin —   Incidents —   Graine ${s.seed}`, 11, '#777777', 0);
     this.button(325, 40, 110, 52, this.showAll ? 'Masquer' : 'Tous les\nregards', true, () => { this.showAll = !this.showAll; this.dirty = true; });
+    this.button(232, 40, 52, 52, '?', true, () => { this.showHelp = true; this.dirty = true; });
+  }
+
+  /** Écran « Comment jouer », affiché au lancement et par le bouton « ? ». */
+  private drawHelp(): void {
+    const bg = this.add.rectangle(195, 422, 390, 844, 0x0d0608, 0.94).setInteractive();
+    this.layer.add(bg);
+    this.text(195, 70, 'Comment jouer', 26);
+    this.text(195, 380, [
+      'Vous êtes le comte, un vampire.',
+      'Buvez 4 gorgées de sang en 10 tours,',
+      'sans que personne ne vous voie mordre.',
+      '',
+      'Les carrés autour de la table : les endroits',
+      'où vous pouvez vous tenir. Le chiffre dit',
+      'combien d’invités regarderont cet endroit.',
+      '0 = personne · 1 ou 2 = on vous verra',
+      '« 1? » hachuré = peut-être (hasard)',
+      '',
+      'Un tour en 3 gestes :',
+      '1. Touchez un carré derrière un invité',
+      '2. Touchez « Mordre »',
+      '3. Touchez « Confirmer »',
+      '',
+      'Pas de case à 0 ? Lancez un « Sujet » :',
+      'les passionnés se regardent entre eux.',
+      '',
+      'Vu en train de mordre : l’invité se méfie',
+      '(points au-dessus de sa tête). À 5 points,',
+      'il vous accuse : perdu.',
+      '',
+      'La phrase dorée en bas vous guide.',
+    ].join('\n'), 15);
+    this.button(195, 740, 180, 56, 'Compris', true, () => { this.showHelp = false; this.dirty = true; }, 0x2f5a35);
   }
 
   private drawTable(g: Phaser.GameObjects.Graphics): void {
@@ -171,17 +210,53 @@ export class DinnerScene extends Phaser.Scene {
     g.fillStyle(C.bouquet).fillRect(c.x, c.y, d.x - c.x, d.y - c.y);
   }
 
+  private reachable(p: number) { return Math.abs(this.offsetTo(p)) <= this.maxMove && this.s.outcome === 'en_cours'; }
+
   /** Carte de chaleur : yeux sur chaque position si l'hôte y va (B13). */
-  private drawHeat(g: Phaser.GameObjects.Graphics, preview: Preview): void {
+  private computeHeats(preview: Preview): { sure: number; unsure: number }[] {
+    return HOST_POSITIONS.map((_, p) => {
+      const d = this.offsetTo(p);
+      if (!this.reachable(p) || d === this.move) return preview.heat[p]!;
+      const a = this.action && !validate(this.s, d, this.action) ? this.action : { type: 'attendre' as const };
+      return predict(this.s, d, a).heat[p]!;
+    });
+  }
+
+  /** Phrase d'aide selon la situation, et case conseillée (aide du prototype). */
+  private hint(heats: { sure: number; unsure: number }[]): { text: string; suggest: number | null } {
+    const s = this.s;
+    if (this.action) return { text: 'Touchez « Confirmer » pour jouer le tour, ou « Annuler » pour changer.', suggest: null };
+    const dest = moveHost(s.hostPos, this.move);
+    const victim = validate(s, this.move, { type: 'mordre' }) ? null : seatBehind(dest);
+    if (victim !== null) {
+      const h = heats[dest]!;
+      const name = guestAt(s, victim)!.firstName;
+      if (h.sure + h.unsure === 0) return { text: `Personne ne regardera ici. Touchez « Mordre » pour boire une gorgée de ${name}.`, suggest: null };
+      const eyes = h.sure ? `${h.sure} invité(s) vous verront` : `${h.unsure} invité(s) vous verront peut-être`;
+      return { text: `Attention : ${eyes} ici. Changez de case, ou lancez un « Sujet » pour détourner les regards.`, suggest: null };
+    }
+    if (this.move !== 0) return { text: 'Ici, personne à mordre. Choisissez une action, puis « Confirmer ».', suggest: null };
+    if (s.soif.bu >= s.soif.quota) {
+      return { text: 'Soif comblée ! Revenez vous asseoir en H0 et feignez de manger jusqu’à la fin.', suggest: null };
+    }
+    const safe = HOST_POSITIONS.map((_, p) => p)
+      .filter((p) => this.reachable(p) && heats[p]!.sure + heats[p]!.unsure === 0 && !validate(s, this.offsetTo(p), { type: 'mordre' }))
+      .sort((a, b) => Math.abs(this.offsetTo(a)) - Math.abs(this.offsetTo(b)));
+    const p = safe[0];
+    if (p !== undefined) {
+      return { text: `Touchez la case dorée ${HOST_POSITIONS[p]} : personne ne la regarde, et ${guestAt(s, seatBehind(p)!)!.firstName} est juste devant.`, suggest: p };
+    }
+    if (s.topicsUsed.length < s.topicsAvailable.length) {
+      return { text: 'Aucune case sûre à portée. Lancez un « Sujet » : les passionnés se tourneront les uns vers les autres.', suggest: null };
+    }
+    return { text: 'Aucune case sûre. Déplacez-vous vers une case à 0, ou attendez un meilleur moment.', suggest: null };
+  }
+
+  private drawHeat(g: Phaser.GameObjects.Graphics, heats: { sure: number; unsure: number }[], suggest: number | null): void {
     const s = this.s;
     HOST_POSITIONS.forEach((name, p) => {
-      const d = this.offsetTo(p);
-      const reachable = Math.abs(d) <= this.maxMove && s.outcome === 'en_cours';
-      let heat = preview.heat[p]!;
-      if (reachable && d !== this.move) {
-        const a = this.action && !validate(s, d, this.action) ? this.action : { type: 'attendre' as const };
-        heat = predict(s, d, a).heat[p]!;
-      }
+      const reachable = this.reachable(p);
+      const heat = heats[p]!;
       const { x, y } = px(HOST_POINTS[p]!);
       const color = heat.sure >= 2 ? C.red : heat.sure === 1 || heat.unsure > 0 ? C.yellow : 0x3a3a3a;
       g.fillStyle(color, reachable ? 0.9 : 0.35).fillRoundedRect(x - 24, y - 24, 48, 48, 6);
@@ -194,6 +269,11 @@ export class DinnerScene extends Phaser.Scene {
       const label = heat.sure > 0 ? (heat.unsure ? `${heat.sure}+${heat.unsure}?` : `${heat.sure}`) : heat.unsure ? `${heat.unsure}?` : '0';
       this.text(x, y + 14, label, 13, '#ffffff');
       this.text(x, y - 14, name, 10, '#dddddd');
+      if (p === suggest) {
+        const halo = this.add.rectangle(x, y, 56, 56).setStrokeStyle(4, C.gold);
+        this.layer.add(halo);
+        this.tweens.add({ targets: halo, alpha: 0.25, duration: 500, yoyo: true, repeat: -1 });
+      }
       if (p === s.hostPos) g.fillStyle(C.host).fillCircle(x, y, 9);
       else if (isDest) g.lineStyle(3, C.host).strokeCircle(x, y, 9);
       const zone = this.add.zone(x, y, 48, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.tapPosition(p));
