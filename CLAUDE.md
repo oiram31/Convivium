@@ -12,6 +12,8 @@ Document de conception : `Convivium_GDD.md`. En cas de doute, la partie B fait f
 - Évanouissement : les 2 tours de regards vers l'évanoui commencent au tour **suivant** (pas de témoins créés par l'évanouissement).
 - Invités qui « écoutent » un sujet : même priorité que la règle 5 (raison « sujet »).
 - Regard au hasard, option « autre » : un autre invité tiré par hash (ni voisin, ni en face, ni rival), connu dès la prévisualisation.
+- Visuels des invités : **invités complets** (vus de dessus, tournés vers la droite, `assets_bruts/invites_a` et `invites_b`, 24 looks) au lieu des têtes + accessoires de A8. On retourne le sprite pour le côté droit. Les accessoires générés servent d'icônes dans la fiche invité. Médecin = `invites_a` n° 11, abbé = n° 12.
+- Images générées : dans `assets_bruts/` (prompts dans `docs/prompts_visuels.md`). Elles servent à l'étape 6 (habillage).
 
 ## Architecture
 - Toute la logique du jeu va dans `src/core/`, en TypeScript pur, **sans Phaser**. Phaser (`src/ui/`) ne fait que lire l'état et envoyer des actions.
