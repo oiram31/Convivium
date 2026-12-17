@@ -8,9 +8,39 @@
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#6B1E2A" />
-    <style>html, body { margin: 0; background: #1a0d10; height: 100%; overflow: hidden; touch-action: none; }</style>
+    <style>
+      html, body { margin: 0; background: #1a0d10; height: 100%; overflow: hidden; touch-action: none; }
+      /* Écran de chargement : visible avant même que le JavaScript arrive. */
+      #loader {
+        position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 18px;
+        background: #1a0d10; color: #e8dcc0; font-family: Georgia, serif; text-align: center;
+        transition: opacity 0.4s;
+      }
+      #loader.hide { opacity: 0; pointer-events: none; }
+      #loader img { width: 128px; height: 128px; border-radius: 24px; animation: pulse 1.6s ease-in-out infinite; }
+      #loader h1 { margin: 0; color: #c9a227; font-size: 34px; font-weight: normal; letter-spacing: 4px; }
+      #loader .bar { width: 180px; height: 4px; background: #3a2226; border-radius: 2px; overflow: hidden; }
+      #loader .bar span { display: block; width: 40%; height: 100%; background: #a01020; animation: slide 1.2s ease-in-out infinite; }
+      #loader p { margin: 0; font-size: 15px; max-width: 280px; }
+      @keyframes pulse { 50% { transform: scale(1.06); } }
+      @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    </style>
   </head>
   <body>
+    <div id="loader">
+      <img src="/icons/icon-180.png" alt="" />
+      <h1>CONVIVIUM</h1>
+      <div class="bar"><span></span></div>
+      <p id="loader-msg">Le comte prépare la table…</p>
+    </div>
+    <script>
+      // Si le jeu n'a pas démarré après 20 s, on le dit au lieu de laisser un écran figé.
+      setTimeout(function () {
+        var msg = document.getElementById('loader-msg');
+        if (msg && document.getElementById('loader')) msg.textContent = 'Le chargement prend du temps… Vérifiez votre connexion, puis rechargez la page.';
+      }, 20000);
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
