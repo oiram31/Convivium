@@ -4,7 +4,14 @@ Document de conception : `Convivium_GDD.md`. En cas de doute, la partie B fait f
 
 ## Avancement
 - On avance **une seule étape de B15 à la fois**. On ne passe à l'étape suivante que quand l'utilisateur le demande.
-- Si une règle du document est ambiguë ou contradictoire, **poser la question** au lieu de deviner.
+- Si le document **se contredit**, ou si un choix non écrit **change vraiment le jeu** (difficulté, risque, lignes de vue), **poser la question** au lieu de deviner.
+- Les détails mineurs non écrits : les trancher selon l'esprit du document, puis les **lister à la fin de l'étape** pour que l'utilisateur puisse corriger.
+
+## Décisions déjà prises
+- Prototype à 6 invités : places G1-G3 et D1-D3 ; G4 et D4 vides (= voisin manquant).
+- Évanouissement : les 2 tours de regards vers l'évanoui commencent au tour **suivant** (pas de témoins créés par l'évanouissement).
+- Invités qui « écoutent » un sujet : même priorité que la règle 5 (raison « sujet »).
+- Regard au hasard, option « autre » : un autre invité tiré par hash (ni voisin, ni en face, ni rival), connu dès la prévisualisation.
 
 ## Architecture
 - Toute la logique du jeu va dans `src/core/`, en TypeScript pur, **sans Phaser**. Phaser (`src/ui/`) ne fait que lire l'état et envoyer des actions.
