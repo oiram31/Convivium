@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createPrototypeDinner, paleLevel, playTurn } from '../src/core/dinner';
+import {
+  createPrototypeDinner, paleLevel, playTurn, predictTurnAfter, PROTOTYPE_OPTIONS, turnRisk,
+} from '../src/core/dinner';
 import { predict } from '../src/core/gaze';
 import { mulberry32 } from '../src/core/rng';
 import { HOST_POSITIONS } from '../src/core/table';
@@ -77,6 +79,30 @@ describe('témoins et méfiance (B4 bis, B8)', () => {
     expect(s.service).toBe(1);
     expect(s.seats[4]!.mefiance).toBe(1);
     expect(s.seats[5]!.mefiance).toBe(1);
+  });
+});
+
+describe('horizon et risque (B13, B21)', () => {
+  it('prototype : 1 service de 10 tours', () => {
+    let s = createPrototypeDinner(1, PROTOTYPE_OPTIONS);
+    for (let i = 0; i < 10; i++) s = playTurn(s, 0, { type: 'feindre' }).state;
+    expect(s.outcome).toBe('reussi');
+    expect(predictTurnAfter(createPrototypeDinner(1, { ...PROTOTYPE_OPTIONS, turnsPerService: 1 }), 0, { type: 'attendre' })).toBeNull();
+  });
+
+  it('une morsure avec un œil incertain sur l’hôte compte comme risque', () => {
+    let found = false;
+    for (let seed = 0; seed < 300 && !found; seed++) {
+      const s = createPrototypeDinner(seed, PROTOTYPE_OPTIONS);
+      const p = predict(s, 1, { type: 'mordre' });
+      if (p.heat[p.state.hostPos]!.unsure > 0) {
+        expect(turnRisk(s, 1, { type: 'mordre' })).toBe(true);
+        found = true;
+      }
+    }
+    expect(found).toBe(true);
+    // Rester sur place et attendre n'est jamais un risque.
+    expect(turnRisk(createPrototypeDinner(1), 0, { type: 'attendre' })).toBe(false);
   });
 });
 

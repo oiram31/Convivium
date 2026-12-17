@@ -1,7 +1,7 @@
 // Déroulement d'un dîner : un tour dans l'ordre exact de B5.
 import { addMefiance, accusationThreshold, applyAction, validate } from './actions';
 import {
-  computeGazes, drawGaze, effectivePerspicacite, friendOf, guestAt, isAwake, sees, seesHost, spouseOf,
+  computeGazes, drawGaze, effectivePerspicacite, friendOf, guestAt, isAwake, predict, sees, seesHost, spouseOf,
   type GazeInfo,
 } from './gaze';
 import { distance, H0, seatBehind } from './table';
@@ -131,6 +131,30 @@ function endService(st: DinnerState): void {
   delete st.faintWatch;
   for (const ss of st.seats) if (ss && !isAwake(ss)) ss.status = 'normal';
 }
+
+// --- Horizon et risque (B13, B21) ---
+
+/**
+ * Regards du tour d'après (n+2), en supposant que l'hôte attend sans bouger.
+ * null si le dîner serait fini. Une entrée non sûre = « ? » à l'écran.
+ */
+export function predictTurnAfter(s: DinnerState, move: Move, action: Action): (GazeInfo | null)[] | null {
+  const { state } = playTurn(s, move, action);
+  return state.outcome === 'en_cours' ? predict(state, 0, { type: 'attendre' }).gazes : null;
+}
+
+/**
+ * Tour « avec risque » (B21) : morsure avec un œil incertain sur la position de l'hôte,
+ * ou déplacement alors qu'un regard du tour n+2 est « ? ».
+ */
+export function turnRisk(s: DinnerState, move: Move, action: Action): boolean {
+  const p = predict(s, move, action);
+  if (action.type === 'mordre' && p.heat[p.state.hostPos]!.unsure > 0) return true;
+  return move !== 0 && (predictTurnAfter(s, move, action)?.some((g) => g && !g.sure) ?? false);
+}
+
+/** Réglages du prototype (B15, étape 2) : 1 service de 10 tours, quota du dîner 1. */
+export const PROTOTYPE_OPTIONS = { services: 1, turnsPerService: 10, quota: 4 };
 
 // --- Prototype : 6 invités codés en dur (B15, étape 1) ---
 
